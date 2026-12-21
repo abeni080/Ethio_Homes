@@ -3,6 +3,7 @@ import numpy as np, pandas as pd, joblib, os, json
 from datetime import datetime
 from werkzeug.security import generate_password_hash, check_password_hash
 import random, string
+from database import get_db, init_db
 
 app = Flask(__name__)
 app.secret_key = 'amu_house_predict_2024_secret'
@@ -55,6 +56,74 @@ LISTINGS = [
      "year":2022,"qual":10,"image":"house12","desc":"The pinnacle of luxury living in Yeka. Six bedrooms, home theater, wine cellar, infinity pool, and fully landscaped grounds with mountain views.","agent":"Tigist Haile","agent_phone":"+251922345678"},
 ]
 
+
+def migrate_listings():
+    """Move existing sample listings into SQLite without duplicates."""
+
+    db = get_db()
+
+    for listing in LISTINGS:
+        db.execute("""
+            INSERT OR IGNORE INTO properties (
+                id, title, city, zone, price, beds, baths,
+                area, type, status, year, quality,
+                description, image, agent, agent_phone
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            listing['id'],
+            listing['title'],
+            listing['city'],
+            listing['zone'],
+            listing['price'],
+            listing['beds'],
+            listing['baths'],
+            listing['area'],
+            listing['type'],
+            listing['status'],
+            listing['year'],
+            listing['qual'],
+            listing['desc'],
+            listing['image'],
+            listing['agent'],
+            listing['agent_phone']
+        ))
+
+        db.execute(
+            "UPDATE properties SET image = ? WHERE id = ?",
+            (listing['image'], listing['id'])
+        )
+
+    db.commit()
+    db.close()
+   
+
+
+init_db()
+migrate_listings()
+def get_all_listings():
+    """Retrieve all properties from SQLite."""
+
+    db = get_db()
+
+    rows = db.execute(
+        "SELECT * FROM properties ORDER BY created_at DESC"
+    ).fetchall()
+
+    db.close()
+
+    listings = []
+
+    for row in rows:
+        listing = dict(row)
+
+        # Keep the field names expected by existing templates
+        listing['qual'] = listing.pop('quality')
+        listing['desc'] = listing.pop('description')
+
+        listings.append(listing)
+
+    return listings
 def predict_price(form_data):
     year_built  = int(form_data.get('year_built', 2010))
     year_remod  = int(form_data.get('year_remod', 2015))
@@ -136,9 +205,10 @@ def logout():
 @app.route('/')
 def index():
     user = USERS.get(session.get('user'))
-    featured = LISTINGS[:6]
-    cities = list(set(l['city'] for l in LISTINGS))
-    stats = {'listings': len(LISTINGS), 'cities': len(cities),
+    all_listings = get_all_listings()
+    featured = all_listings[:6]
+    cities = list(set(l['city'] for l in all_listings))
+    stats = {'listings': len(all_listings), 'cities': len(cities),
              'sold': 847, 'agents': 124}
     return render_template('index.html', listings=featured, stats=stats,
                            user=user, bundle=bundle)
@@ -153,7 +223,8 @@ def listings():
     maxp    = request.args.get('max_price','')
     beds    = request.args.get('beds','')
     q       = request.args.get('q','').lower()
-    result  = LISTINGS[:]
+    all_listings = get_all_listings()
+    result = all_listings[:]
     if city:   result = [l for l in result if l['city']==city]
     if ptype:  result = [l for l in result if l['type']==ptype]
     if status: result = [l for l in result if l['status']==status]
@@ -161,8 +232,8 @@ def listings():
     if maxp:   result = [l for l in result if l['price']<=int(maxp)]
     if beds:   result = [l for l in result if l['beds']>=int(beds)]
     if q:      result = [l for l in result if q in l['title'].lower() or q in l['city'].lower() or q in l['zone'].lower()]
-    cities = sorted(set(l['city'] for l in LISTINGS))
-    types  = sorted(set(l['type'] for l in LISTINGS))
+    cities = sorted(set(l['city'] for l in all_listings))
+    types = sorted(set(l['type'] for l in all_listings))
     return render_template('listings.html', listings=result, user=user,
                            cities=cities, types=types,
                            filters={'city':city,'type':ptype,'status':status,
