@@ -4,3 +4,6 @@ venv/
 .venv/
 .env
 .pytest_cache/
+instance/
+*.db
+*.sqlite3
