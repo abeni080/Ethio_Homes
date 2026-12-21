@@ -239,15 +239,39 @@ def listings():
                            filters={'city':city,'type':ptype,'status':status,
                                     'min_price':minp,'max_price':maxp,'beds':beds,'q':q})
 
+
 @app.route('/listing/<lid>')
 def listing_detail(lid):
-    user    = USERS.get(session.get('user'))
-    listing = next((l for l in LISTINGS if l['id']==lid), None)
-    if not listing: return redirect(url_for('listings'))
-    similar = [l for l in LISTINGS if l['city']==listing['city'] and l['id']!=lid][:3]
-    saved   = lid in (user['saved'] if user else [])
-    return render_template('listing_detail.html', listing=listing,
-                           similar=similar, user=user, saved=saved, bundle=bundle)
+    user = USERS.get(session.get('user'))
+
+    # Retrieve all properties from SQLite
+    all_listings = get_all_listings()
+
+    # Find the requested property
+    listing = next(
+        (l for l in all_listings if l['id'] == lid),
+        None
+    )
+
+    if not listing:
+        return redirect(url_for('listings'))
+
+    # Find similar properties in the same city
+    similar = [
+        l for l in all_listings
+        if l['city'] == listing['city'] and l['id'] != lid
+    ][:3]
+
+    saved = lid in (user['saved'] if user else [])
+
+    return render_template(
+        'listing_detail.html',
+        listing=listing,
+        similar=similar,
+        user=user,
+        saved=saved,
+        bundle=bundle
+    )
 
 @app.route('/save-listing/<lid>', methods=['POST'])
 def save_listing(lid):
