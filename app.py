@@ -303,7 +303,8 @@ def predict():
 
 @app.route('/api/listings')
 def api_listings():
-    return jsonify(LISTINGS)
+    all_listings = get_all_listings()
+    return jsonify(all_listings)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
